@@ -219,7 +219,7 @@ fun ConfirmarScreen(
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = "Una vez enviado, el reporte no puede modificarse. Revisa los datos antes de continuar.",
+                        text = "Podrás corregir el reporte mientras esté pendiente. Revisa los datos antes de continuar.",
                         color = AmarilloAvisoTexto,
                         fontSize = 13.sp,
                         lineHeight = 18.sp

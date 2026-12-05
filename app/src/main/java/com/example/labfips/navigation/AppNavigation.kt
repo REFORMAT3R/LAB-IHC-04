@@ -1,6 +1,14 @@
 package com.example.labfips.navigation
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.remember
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.window.DialogProperties
+import com.example.labfips.ui.AyudaScreen
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -89,7 +97,8 @@ fun AppNavigation() {
     var lab by rememberSaveable { mutableStateOf("") }
     var fecha by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     var hora by rememberSaveable { mutableStateOf<LocalTime?>(null) }
-    var tipos by rememberSaveable { mutableStateOf<Set<TipoDanio>>(emptySet()) }
+    var tiposNombres by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    val tipos = tiposNombres.mapNotNull { nombre -> TipoDanio.entries.find { it.name == nombre } }.toSet()
     var descripcion by rememberSaveable { mutableStateOf("") }
     var fotoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
 
@@ -99,15 +108,22 @@ fun AppNavigation() {
 
     // enviando: mientras se copia la foto (evita enviar dos veces)
     // fotoEnviada: si la foto realmente se guardó con el reporte
-    var enviando by rememberSaveable { mutableStateOf(false) }
+    var enviando by remember { mutableStateOf(false) }
     var fotoEnviada by rememberSaveable { mutableStateOf(false) }
 
+    var errorEnvio by remember { mutableStateOf<String?>(null) }
+    var editandoId by rememberSaveable { mutableStateOf<String?>(null) }
+    var mostrarResumen by rememberSaveable { mutableStateOf(false) }
+
     fun limpiarReporte() {
+        editandoId = null
+        errorEnvio = null
+        mostrarResumen = false
         codigo = ""
         lab = ""
         fecha = null
         hora = null
-        tipos = emptySet()
+        tiposNombres = arrayListOf()
         descripcion = ""
         fotoUri = null
         ticket = ""
@@ -159,6 +175,55 @@ fun AppNavigation() {
         )
     }
 
+    fun enviar() {
+        if (enviando) return
+        val idEdicion = editandoId
+        val anterior = reportesEstudianteMock.find { it.id == idEdicion }
+        if (idEdicion != null && anterior?.estado != "Pendiente") {
+            errorEnvio = "El reporte ya no está pendiente y no puede editarse."
+            return
+        }
+        enviando = true
+        errorEnvio = null
+        val id = idEdicion ?: java.util.UUID.randomUUID().toString()
+        val nuevoTicket = anterior?.ticket ?: generarTicket()
+        val origen = fotoUri
+        scope.launch {
+            try {
+                val ruta = if (origen != null && origen.toString() == anterior?.fotoUri) {
+                    anterior?.fotoUri
+                } else if (origen != null) {
+                    withContext(Dispatchers.IO) {
+                        guardarFotoReporte(context, origen, java.util.UUID.randomUUID().toString())
+                    }
+                } else null
+                if (origen != null && ruta == null) {
+                    errorEnvio = "No se pudo guardar la fotografía. Reintenta o vuelve para elegir otra imagen."
+                    return@launch
+                }
+                if (idEdicion == null) {
+                    registrarReporte(id, nuevoTicket, ruta)
+                } else {
+                    val i = reportesEstudianteMock.indexOfFirst { it.id == id && it.estado == "Pendiente" }
+                    val j = reportesMock.indexOfFirst { it.id == id && it.estado == "Pendiente" }
+                    if (i < 0 || j < 0) {
+                        errorEnvio = "El reporte ya no está pendiente."
+                        return@launch
+                    }
+                    val texto = descripcion.trim().ifEmpty { "Sin descripción adicional." }
+                    reportesEstudianteMock[i] = reportesEstudianteMock[i].copy(
+                        tipoDanio = tipos.joinToString(", ") { it.etiqueta }, descripcion = texto, fotoUri = ruta)
+                    reportesMock[j] = reportesMock[j].copy(descripcion = texto, fotoUri = ruta)
+                }
+                ticket = nuevoTicket
+                fotoEnviada = ruta != null
+                mostrarExito = true
+            } finally {
+                enviando = false
+            }
+        }
+    }
+
     fun puedeNavegar() =
         nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED
 
@@ -185,6 +250,7 @@ fun AppNavigation() {
                     irA(Rutas.ESCANEAR)
                 },
                 onMisReportes = { irA(Rutas.HISTORIAL) },
+                onAyuda = { irA("ayuda") },
                 onSalir = {
                     if (puedeNavegar()) {
                         nav.navigate(Rutas.INICIO) {
@@ -194,6 +260,8 @@ fun AppNavigation() {
                 }
             )
         }
+
+        composable("ayuda") { AyudaScreen(onAtras = { volver() }) }
 
         composable(Rutas.ESCANEAR) {
             ReportarEquipoScreen(
@@ -213,89 +281,53 @@ fun AppNavigation() {
                 tiposSeleccionados = tipos,
                 descripcion = descripcion,
                 fotoUri = fotoUri,
-                onTipoToggle = { t -> tipos = if (t in tipos) tipos - t else tipos + t },
+                onTipoToggle = { t -> tiposNombres = ArrayList((if (t in tipos) tipos - t else tipos + t).map { it.name }) },
                 onDescripcionChange = { descripcion = it },
                 onFotoChange = { fotoUri = it },
                 onAtras = { volver() },
-                onContinuar = { irA(Rutas.CONFIRMAR) },
+                onContinuar = { mostrarResumen = true },
+                textoAccion = if (editandoId == null) "Revisar y enviar" else "Revisar cambios",
                 modifier = Modifier
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .imePadding()
             )
-        }
-
-        composable(Rutas.CONFIRMAR) {
-            val radioDesenfoque by animateDpAsState(
-                targetValue = if (mostrarExito) 16.dp else 0.dp,
-                label = "desenfoque"
-            )
-
-            ConfirmarScreen(
-                codigoEquipo = codigo,
-                ubicacion = lab,
-                tiposSeleccionados = tipos,
-                descripcion = descripcion,
-                fotoUri = fotoUri,
-                onAtras = { volver() },
-                // Si ya se está enviando, se ignoran los toques repetidos
-                onEnviar = { if (!enviando) mostrarConfirmacion = true },
-                modifier = Modifier
-                    .blur(radioDesenfoque)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-            )
-
-            if (mostrarConfirmacion) {
+            BackHandler(enabled = enviando || mostrarExito) { }
+            if (mostrarResumen && !enviando && !mostrarExito && errorEnvio == null) {
                 AlertDialog(
-                    onDismissRequest = { mostrarConfirmacion = false },
-                    title = { Text("¿Enviar reporte?") },
-                    text = { Text("Una vez enviado no podrás modificarlo.") },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            mostrarConfirmacion = false
-                            enviando = true
-
-                            val nuevoTicket = generarTicket()
-                            val idReporte = System.currentTimeMillis().toString()
-                            val origen = fotoUri
-                            ticket = nuevoTicket
-
-                            scope.launch {
-                                // 1) Copiar la foto dentro de la app (en segundo plano)
-                                val rutaFoto = if (origen != null) {
-                                    withContext(Dispatchers.IO) {
-                                        guardarFotoReporte(context, origen, idReporte)
-                                    }
-                                } else null
-
-                                // 2) Guardar el reporte para el Historial y para el encargado
-                                registrarReporte(idReporte, nuevoTicket, rutaFoto)
-
-                                fotoEnviada = rutaFoto != null
-                                enviando = false
-                                mostrarExito = true
-                            }
-                        }) { Text("Enviar") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { mostrarConfirmacion = false }) { Text("Revisar") }
-                    }
+                    onDismissRequest = { mostrarResumen = false },
+                    title = { Text(if (editandoId == null) "Confirmar reporte" else "Confirmar cambios") },
+                    text = { Text("Equipo: $codigo\nLaboratorio: $lab\nDaño: ${tipos.joinToString(", ") { it.etiqueta }}\nDescripción: ${descripcion.ifBlank { "Sin descripción adicional." }}\nFoto: ${if (fotoUri != null) "Adjunta" else "Sin foto"}", modifier = Modifier.verticalScroll(rememberScrollState())) },
+                    confirmButton = { TextButton(onClick = { mostrarResumen = false; enviar() }) { Text("Confirmar") } },
+                    dismissButton = { TextButton(onClick = { mostrarResumen = false }) { Text("Revisar") } }
                 )
             }
-
+            if (enviando) {
+                AlertDialog(onDismissRequest = {}, title = { Text("Guardando reporte…") },
+                    text = { Column { CircularProgressIndicator(); Text(if (fotoUri != null) "Guardando fotografía…" else "Registrando datos…") } },
+                    confirmButton = {}, properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false))
+            }
+            errorEnvio?.let { mensaje ->
+                AlertDialog(onDismissRequest = { errorEnvio = null }, title = { Text("No se pudo guardar") },
+                    text = { Text(mensaje) },
+                    confirmButton = { TextButton(onClick = { errorEnvio = null; enviar() }) { Text("Reintentar") } },
+                    dismissButton = { TextButton(onClick = { errorEnvio = null }) { Text("Volver al formulario") } })
+            }
             if (mostrarExito) {
-                ReporteEnviadoDialog(
-                    ticket = ticket,
-                    conFoto = fotoEnviada,
-                    onListo = {
+                if (editandoId != null) {
+                    AlertDialog(onDismissRequest = {}, title = { Text("Cambios guardados") },
+                        text = { Text("El reporte se actualizó correctamente.") },
+                        confirmButton = { TextButton(onClick = { limpiarReporte(); nav.popBackStack() }) { Text("Listo") } })
+                } else {
+                    ReporteEnviadoDialog(ticket = ticket, conFoto = fotoEnviada, onListo = {
                         limpiarReporte()
                         nav.navigate(Rutas.HISTORIAL) { popUpTo(Rutas.INICIO_USUARIO) }
-                    }
-                )
+                    })
+                }
             }
         }
 
+        // La confirmación se presenta como diálogo en la pantalla de descripción.
         // INTEGRANTE 2
         composable(Rutas.HISTORIAL) {
             HistorialScreen(
@@ -311,7 +343,20 @@ fun AppNavigation() {
             val id = backStackEntry.arguments?.getString("id") ?: "1"
             DetalleSeguimientoScreen(
                 reporteId = id,
-                onAtras = { volver() }
+                onAtras = { volver() },
+                onEditar = {
+                    val r = reportesEstudianteMock.find { it.id == id && it.estado == "Pendiente" }
+                    if (r != null) {
+                        limpiarReporte()
+                        editandoId = r.id
+                        codigo = r.codigoEquipo
+                        lab = r.laboratorio
+                        tiposNombres = ArrayList(TipoDanio.entries.filter { it.etiqueta in r.tipoDanio.split(", ") || (it == TipoDanio.RED && r.tipoDanio.contains("Red", ignoreCase = true)) }.map { it.name })
+                        descripcion = r.descripcion.takeUnless { it == "Sin descripción adicional." } ?: ""
+                        fotoUri = r.fotoUri?.let { Uri.parse(it) }
+                        irA(Rutas.DETALLAR)
+                    }
+                }
             )
         }
 

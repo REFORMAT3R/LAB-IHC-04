@@ -48,7 +48,8 @@ fun InicioUsuarioScreen(
     onMisReportes: () -> Unit,
     onSalir: () -> Unit,
     nombreUsuario: String = "Estudiante",
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAyuda: () -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -122,6 +123,8 @@ fun InicioUsuarioScreen(
                 descripcion = "Consulta el estado y el seguimiento de los reportes que enviaste.",
                 onClick = onMisReportes
             )
+
+            TarjetaOpcion(titulo = "Ayuda", descripcion = "Instrucciones y preguntas frecuentes.", onClick = onAyuda)
 
             Text(
                 text = "¿CÓMO FUNCIONA?",
