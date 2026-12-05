@@ -34,7 +34,8 @@ private val Naranja = Color(0xFFF5A623)
 fun DetalleSeguimientoScreen(
     reporteId: String,
     onAtras: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onEditar: () -> Unit = {}
 ) {
     val reporte = reportesEstudianteMock.find { it.id == reporteId } ?: reportesEstudianteMock.first()
 
@@ -90,6 +91,10 @@ fun DetalleSeguimientoScreen(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (reporte.estado == "Pendiente") {
+                Button(onClick = onEditar, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = AzulOscuro)) { Text("Editar reporte") }
+            }
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 shape = RoundedCornerShape(20.dp),

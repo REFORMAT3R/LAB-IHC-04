@@ -105,6 +105,8 @@ private fun errorDeCodigo(codigo: String): String? = when {
         "El código debe tener $LONGITUD_CODIGO dígitos (te faltan ${LONGITUD_CODIGO - codigo.length})"
     !esCodigoValido(codigo) ->
         "El código solo puede contener números"
+    InventarioEquipos.laboratorio(codigo) == null ->
+        "Equipo no registrado. Verifica el código e inténtalo nuevamente."
     else -> null
 }
 
@@ -194,7 +196,7 @@ fun ReportarEquipoScreen(
                                 errorCodigo = error
                             } else {
                                 // Fecha y hora se toman en el momento exacto en que se continúa
-                                onScan(codigo, lab, LocalDate.now(), horaActual())
+                                onScan(codigo, InventarioEquipos.laboratorio(codigo)!!, LocalDate.now(), horaActual())
                             }
                         }
 
@@ -220,7 +222,7 @@ fun ReportarEquipoScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
                 "Apunta la cámara al código QR o de barras pegado al equipo para identificarlo.",
@@ -237,6 +239,12 @@ fun ReportarEquipoScreen(
                         errorCodigo = null
                         errorCamara = null
                         codigoEscaneado = true
+                        val error = errorDeCodigo(valor)
+                        errorCodigo = error
+                        if (error == null) {
+                            lab = InventarioEquipos.laboratorio(valor)!!
+                            onScan(valor, lab, LocalDate.now(), horaActual())
+                        }
                     },
                     onNoValido = {
                         errorCamara = "Se leyó un código que no es válido: debe tener $LONGITUD_CODIGO dígitos. Apunta al código del equipo."
@@ -262,13 +270,14 @@ fun ReportarEquipoScreen(
                     }
                     codigoEscaneado = false
                     codigo = digitos.take(LONGITUD_CODIGO)
+                    InventarioEquipos.laboratorio(codigo)?.let { lab = it }
                 },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 isError = errorCodigo != null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(20.dp),
-                placeholder = { Text("Ej: 123456789012", color = Color(0xFF9CA3AF)) },
+                placeholder = { Text("Ej: 202411030001", color = Color(0xFF9CA3AF)) },
                 leadingIcon = { Icon(Icons.Outlined.ViewWeek, null, tint = Color(0xFF9CA3AF)) },
                 trailingIcon = {
                     if (codigo.isNotEmpty()) {
@@ -309,7 +318,7 @@ fun ReportarEquipoScreen(
             )
 
             FieldLabel("Laboratorio")
-            LaboratorioDropdown(selected = lab, onSelected = { lab = it })
+            FieldBox(text = InventarioEquipos.laboratorio(codigo) ?: "Se identifica con el código")
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -349,7 +358,7 @@ private fun ScannerPreview(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(176.dp)
+            .height(144.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(Brush.verticalGradient(listOf(ScanTop, ScanBottom)))
             .then(

@@ -23,7 +23,9 @@ fun guardarFotoReporte(context: Context, origen: Uri, idReporte: String): String
         val carpeta = File(context.filesDir, "fotos_reportes").apply { mkdirs() }
         val archivo = File(carpeta, "foto_$idReporte.jpg")
         FileOutputStream(archivo).use { salida ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 85, salida)
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 85, salida)) {
+                throw java.io.IOException("No se pudo codificar la imagen")
+            }
         }
         Uri.fromFile(archivo).toString()
     } catch (e: Exception) {

@@ -105,7 +105,8 @@ fun DescribirDanioScreen(
     onFotoChange: (Uri?) -> Unit,
     onAtras: () -> Unit,
     onContinuar: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    textoAccion: String = "Revisar y enviar"
 ) {
     // Los errores solo se muestran después de intentar continuar,
     // y desaparecen solos en cuanto el usuario lo corrige.
@@ -138,7 +139,7 @@ fun DescribirDanioScreen(
                 .weight(1f)
                 .verticalScroll(scroll)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = "Cuéntanos qué le pasa al equipo",
@@ -177,7 +178,8 @@ fun DescribirDanioScreen(
 
         BotonesNavegacion(
             onAtras = onAtras,
-            onContinuar = intentarContinuar
+            onContinuar = intentarContinuar,
+            textoAccion = textoAccion
         )
         PasosInferiores(pasoActual = 1)
     }
@@ -350,7 +352,7 @@ fun AdjuntarFoto(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                     )
                 }
-                .padding(vertical = 22.dp),
+                .padding(vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(Icons.Default.AddAPhoto, contentDescription = "Adjuntar fotografía", tint = Naranja)
@@ -363,7 +365,7 @@ fun AdjuntarFoto(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(200.dp)
+                .height(144.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .border(1.dp, AzulOscuro, RoundedCornerShape(14.dp))
                 .clickable {
@@ -413,7 +415,8 @@ fun AdjuntarFoto(
 fun BotonesNavegacion(
     onAtras: () -> Unit,
     onContinuar: () -> Unit,
-    continuarHabilitado: Boolean = true
+    continuarHabilitado: Boolean = true,
+    textoAccion: String = "Continuar"
 ) {
     Row(
         modifier = Modifier
@@ -438,7 +441,7 @@ fun BotonesNavegacion(
                 .height(52.dp),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = AzulOscuro)
-        ) { Text("Continuar", color = Color.White, fontWeight = FontWeight.SemiBold) }
+        ) { Text(textoAccion, color = Color.White, fontWeight = FontWeight.SemiBold) }
     }
 }
 
